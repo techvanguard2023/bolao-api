@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\Modalidade;
+use App\Exceptions\LoteriaIndisponivelException;
+use App\Models\ResultadoLoteria;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
+use Throwable;
+
+class LoteriaCaixa
+{
+    /**
+     * A Caixa responde 429 quando recebe muitas consultas seguidas.
+     */
+    private const int PAUSA_ENTRE_CONSULTAS_MS = 500;
+
+    private const int FALHAS_SEGUIDAS_PARA_DESISTIR = 5;
+
+    /**
+     * Busca o último resultado na Caixa e guarda no banco.
+     *
+     * @throws LoteriaIndisponivelException
+     */
+    public function atualizar(Modalidade $modalidade, ?int $concurso = null): ResultadoLoteria
+    {
+        return $this->guardar($modalidade, $this->buscarResultado($modalidade, $concurso));
+    }
+
+    /**
+     * Baixa os concursos que ainda faltam no banco, do mais novo para o mais antigo.
+     *
+     * @param  ?int  $ultimos  Quantos concursos recentes considerar; null para todo o histórico.
+     * @param  ?Closure(int, int): void  $progresso  Recebe quantos já foram e o total.
+     * @return array{importados: int, falhas: int}
+     *
+     * @throws LoteriaIndisponivelException
+     */
+    public function importarHistorico(Modalidade $modalidade, ?int $ultimos = null, ?Closure $progresso = null): array
+    {
+        $ultimo = $this->atualizar($modalidade)->concurso;
+        $guardados = ResultadoLoteria::where('modalidade', $modalidade)->whereNotNull('total_premios')->pluck('concurso')->all();
+        $faltam = array_values(array_diff(range($ultimo, $ultimos === null ? 1 : max(1, $ultimo - $ultimos + 1)), $guardados));
+        $importados = 0;
+        $falhasSeguidas = 0;
+
+        foreach ($faltam as $indice => $concurso) {
+            Sleep::for(self::PAUSA_ENTRE_CONSULTAS_MS)->milliseconds();
+
+            try {
+                $this->guardar($modalidade, $this->buscarResultado($modalidade, $concurso, insistir: true));
+                $importados++;
+                $falhasSeguidas = 0;
+            } catch (LoteriaIndisponivelException) {
+                $falhasSeguidas++;
+            }
+
+            $progresso?->__invoke($indice + 1, count($faltam));
+
+            if ($falhasSeguidas === self::FALHAS_SEGUIDAS_PARA_DESISTIR) {
+                break;
+            }
+        }
+
+        return ['importados' => $importados, 'falhas' => count($faltam) - $importados];
+    }
+
+    /**
+     * Resultado de um concurso, ou null quando ele ainda não foi sorteado.
+     *
+     * @throws LoteriaIndisponivelException
+     */
+    public function resultadoDoConcurso(Modalidade $modalidade, int $concurso): ?ResultadoLoteria
+    {
+        $resultados = ResultadoLoteria::where('modalidade', $modalidade);
+        $guardado = (clone $resultados)->firstWhere('concurso', $concurso);
+
+        if ($guardado !== null) {
+            return $guardado;
+        }
+
+        if ($resultados->max('concurso') < $concurso) {
+            $ultimo = $this->atualizar($modalidade);
+
+            if ($ultimo->concurso <= $concurso) {
+                return $ultimo->concurso === $concurso ? $ultimo : null;
+            }
+        }
+
+        return $this->atualizar($modalidade, $concurso);
+    }
+
+    /**
+     * Número do próximo concurso a ser sorteado, ou null quando não dá para saber.
+     */
+    public function proximoConcurso(Modalidade $modalidade): ?int
+    {
+        $ultimo = ResultadoLoteria::where('modalidade', $modalidade)->latest('concurso')->first();
+
+        if ($ultimo?->data_proximo_concurso?->isFuture()) {
+            return $ultimo->numero_concurso_proximo;
+        }
+
+        try {
+            $ultimo = $this->atualizar($modalidade);
+        } catch (LoteriaIndisponivelException) {
+            return null;
+        }
+
+        return $ultimo->numero_concurso_proximo ?? $ultimo->concurso + 1;
+    }
+
+    /**
+     * @param  array<string, mixed>  $dados
+     */
+    private function guardar(Modalidade $modalidade, array $dados): ResultadoLoteria
+    {
+        return ResultadoLoteria::updateOrCreate(['modalidade' => $modalidade, 'concurso' => $dados['concurso']], $dados);
+    }
+
+    private function requisicao(bool $insistir): PendingRequest
+    {
+        return Http::baseUrl(config('services.loterias_caixa.url'))
+            ->withUserAgent('Mozilla/5.0')
+            ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(15)
+            ->when($insistir, fn (PendingRequest $requisicao): PendingRequest => $requisicao->retry(
+                3,
+                fn (int $tentativa, Throwable $erro): int => 1000 * max(
+                    20 * $tentativa,
+                    $erro instanceof RequestException ? (int) $erro->response->header('Retry-After') : 0,
+                ),
+                fn (Throwable $erro): bool => $erro instanceof ConnectionException || $erro->response->status() === 429,
+                throw: false,
+            ));
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws LoteriaIndisponivelException
+     */
+    private function buscarResultado(Modalidade $modalidade, ?int $concurso, bool $insistir = false): array
+    {
+        try {
+            $resposta = $this->requisicao($insistir)
+                ->get($concurso === null ? $modalidade->value : "{$modalidade->value}/{$concurso}");
+        } catch (ConnectionException $exception) {
+            throw new LoteriaIndisponivelException($exception->getMessage(), previous: $exception);
+        }
+
+        return $this->interpretar($resposta)
+            ?? throw new LoteriaIndisponivelException("Resposta inesperada da Caixa para {$modalidade->value} (HTTP {$resposta->status()}).");
+    }
+
+    /**
+     * @return ?array{concurso: int, data_apuracao: ?Carbon, dezenas: list<string>, dezenas_segundo_sorteio: ?list<string>, trevos: ?list<string>, acumulado: bool, ganhadores_principal: ?int, premio_principal: ?float, total_premios: ?float, valor_acumulado_proximo: ?float, data_proximo_concurso: ?Carbon, numero_concurso_proximo: ?int}
+     */
+    private function interpretar(Response $resposta): ?array
+    {
+        $dados = $resposta->json();
+
+        if ($resposta->failed() || empty($dados['numero']) || empty($dados['listaDezenas'])) {
+            return null;
+        }
+
+        $faixas = collect($dados['listaRateioPremio'] ?? []);
+        $principal = $faixas->firstWhere('faixa', 1);
+
+        return [
+            'concurso' => (int) $dados['numero'],
+            'data_apuracao' => $this->data($dados['dataApuracao'] ?? null),
+            'dezenas' => $dados['listaDezenas'],
+            'dezenas_segundo_sorteio' => ($dados['listaDezenasSegundoSorteio'] ?? null) ?: null,
+            'trevos' => ($dados['trevosSorteados'] ?? null) ?: null,
+            'acumulado' => (bool) ($dados['acumulado'] ?? false),
+            'ganhadores_principal' => $principal['numeroDeGanhadores'] ?? null,
+            'premio_principal' => $principal['valorPremio'] ?? null,
+            'total_premios' => $faixas->isEmpty() ? null : round($faixas->sum(fn (array $faixa): float => $faixa['numeroDeGanhadores'] * $faixa['valorPremio']), 2),
+            'valor_acumulado_proximo' => ($dados['valorEstimadoProximoConcurso'] ?? null) ?: null,
+            'data_proximo_concurso' => $this->data($dados['dataProximoConcurso'] ?? null),
+            'numero_concurso_proximo' => ($dados['numeroConcursoProximo'] ?? null) ?: null,
+        ];
+    }
+
+    private function data(?string $data): ?Carbon
+    {
+        return blank($data) ? null : Carbon::createFromFormat('!d/m/Y', $data);
+    }
+}

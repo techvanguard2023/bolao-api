@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\Bolao;
+use App\Models\ResultadoLoteria;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin Bolao
+ */
+class BolaoResource extends JsonResource
+{
+    /**
+     * Transform the resource into an array.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'nome' => $this->nome,
+            'modalidade' => $this->modalidade,
+            'ativo' => $this->ativo,
+            'cota_base' => (float) $this->cota_base,
+            'concurso_atual' => $this->concurso_atual,
+            'resultado_atual' => $this->whenLoaded('resultadoAtual', fn (ResultadoLoteria $resultado) => new ResultadoLoteriaResource($resultado)),
+            'total_arrecadado' => (float) $this->cotas_sum_valor,
+            'participantes_count' => $this->participantes_count,
+            'pagantes_count' => $this->pagantes_count,
+            'whatsapp_group_id' => $this->whatsapp_group_id,
+            'whatsapp_group_name' => $this->whatsapp_group_name,
+            'created_at' => $this->created_at,
+        ];
+    }
+}

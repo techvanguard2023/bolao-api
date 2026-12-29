@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Modalidade;
+use Database\Factories\BolaoFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+
+#[Table('boloes')]
+#[Fillable(['nome', 'modalidade', 'ativo', 'cota_base', 'concurso_atual', 'whatsapp_group_id', 'whatsapp_group_name'])]
+class Bolao extends Model
+{
+    /** @use HasFactory<BolaoFactory> */
+    use HasFactory;
+
+    /**
+     * The model's default values for attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'ativo' => true,
+    ];
+
+    /**
+     * @var array<int, ?ResultadoLoteria>
+     */
+    private array $resultados = [];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'modalidade' => Modalidade::class,
+            'ativo' => 'boolean',
+            'cota_base' => 'decimal:2',
+            'concurso_atual' => 'integer',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<Participante, $this>
+     */
+    public function participantes(): HasMany
+    {
+        return $this->hasMany(Participante::class);
+    }
+
+    /**
+     * @return HasMany<Cota, $this>
+     */
+    public function cotas(): HasMany
+    {
+        return $this->hasMany(Cota::class);
+    }
+
+    /**
+     * @return HasMany<Jogo, $this>
+     */
+    public function jogos(): HasMany
+    {
+        return $this->hasMany(Jogo::class)->chaperone();
+    }
+
+    /**
+     * @return HasMany<Cota, $this>
+     */
+    public function cotasDoConcursoAtual(): HasMany
+    {
+        return $this->cotas()->where('concurso', $this->concurso_atual);
+    }
+
+    /**
+     * @return HasMany<Jogo, $this>
+     */
+    public function jogosDoConcursoAtual(): HasMany
+    {
+        return $this->jogos()->where('concurso', $this->concurso_atual);
+    }
+
+    /**
+     * @return HasMany<ConcursoEncerrado, $this>
+     */
+    public function concursosEncerrados(): HasMany
+    {
+        return $this->hasMany(ConcursoEncerrado::class);
+    }
+
+    /**
+     * @return HasMany<PagamentoPendente, $this>
+     */
+    public function pagamentosPendentes(): HasMany
+    {
+        return $this->hasMany(PagamentoPendente::class);
+    }
+
+    public function resultadoDoConcurso(?int $concurso): ?ResultadoLoteria
+    {
+        if ($concurso === null) {
+            return null;
+        }
+
+        if (! array_key_exists($concurso, $this->resultados)) {
+            $this->carregarResultados([$concurso]);
+        }
+
+        return $this->resultados[$concurso];
+    }
+
+    /**
+     * Busca de uma vez os resultados que serão pedidos em resultadoDoConcurso().
+     *
+     * @param  list<int>  $concursos
+     */
+    public function carregarResultados(array $concursos): void
+    {
+        $encontrados = ResultadoLoteria::where('modalidade', $this->modalidade)->whereIn('concurso', $concursos)->get()->keyBy('concurso');
+
+        foreach ($concursos as $concurso) {
+            $this->resultados[$concurso] = $encontrados->get($concurso);
+        }
+    }
+
+    /**
+     * Corrige o número do concurso em andamento, levando junto os jogos e pagamentos dele.
+     */
+    public function definirConcurso(?int $concurso): void
+    {
+        DB::transaction(function () use ($concurso): void {
+            $this->cotasDoConcursoAtual()->update(['concurso' => $concurso]);
+            $this->jogosDoConcursoAtual()->update(['concurso' => $concurso]);
+            $this->update(['concurso_atual' => $concurso]);
+        });
+    }
+}

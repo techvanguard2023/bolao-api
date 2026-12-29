@@ -1,0 +1,47 @@
+<?php
+
+return [
+    'between' => ['numeric' => 'O campo :attribute deve estar entre :min e :max.'],
+    'boolean' => 'O campo :attribute deve ser verdadeiro ou falso.',
+    'confirmed' => 'As senhas não coincidem.',
+    'date' => 'O campo :attribute não é uma data válida.',
+    'decimal' => 'O campo :attribute deve ter no máximo 2 casas decimais.',
+    'digits_between' => 'O campo :attribute deve ter entre :min e :max dígitos.',
+    'email' => 'Informe um e-mail válido.',
+    'enum' => 'O valor escolhido para :attribute é inválido.',
+    'exists' => 'O valor escolhido para :attribute é inválido.',
+    'gt' => ['numeric' => 'O campo :attribute deve ser maior que :value.'],
+    'integer' => 'O campo :attribute deve ser um número inteiro.',
+    'max' => [
+        'numeric' => 'O campo :attribute não pode ser maior que :max.',
+        'string' => 'O campo :attribute não pode ter mais de :max caracteres.',
+    ],
+    'min' => [
+        'numeric' => 'O campo :attribute deve ser no mínimo :min.',
+        'string' => 'O campo :attribute deve ter pelo menos :min caracteres.',
+    ],
+    'numeric' => 'O campo :attribute deve ser um número.',
+    'present' => 'O campo :attribute deve ser enviado.',
+    'required' => 'O campo :attribute é obrigatório.',
+    'string' => 'O campo :attribute deve ser um texto.',
+    'unique' => 'Este :attribute já está em uso.',
+
+    'attributes' => [
+        'cota_base' => 'cota base',
+        'data_pagamento' => 'data do pagamento',
+        'email' => 'e-mail',
+        'grupo_id' => 'grupo',
+        'name' => 'nome',
+        'participantes' => 'participantes',
+        'participantes.*.nome' => 'nome',
+        'participantes.*.telefone' => 'telefone',
+        'numeros' => 'números',
+        'ultimos' => 'últimos concursos',
+        'proximo_concurso' => 'próximo concurso',
+        'quantidade_cotas' => 'quantidade de cotas',
+        'quantidade_jogos' => 'quantidade de jogos',
+        'quantidade_numeros' => 'quantidade de números',
+        'participante_id' => 'participante',
+        'password' => 'senha',
+    ],
+];

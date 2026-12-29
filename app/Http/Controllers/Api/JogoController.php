@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\GerarJogosRequest;
+use App\Http\Requests\StoreJogoRequest;
+use App\Http\Requests\UpdateJogoRequest;
+use App\Http\Resources\JogoResource;
+use App\Models\Bolao;
+use App\Models\Jogo;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+
+class JogoController extends Controller
+{
+    public function index(Bolao $bolao): AnonymousResourceCollection
+    {
+        return JogoResource::collection($bolao->jogosDoConcursoAtual()->orderBy('id')->get());
+    }
+
+    public function store(StoreJogoRequest $request, Bolao $bolao): JogoResource
+    {
+        $jogo = $bolao->jogos()->create([
+            'concurso' => $bolao->concurso_atual,
+            'numeros' => $bolao->modalidade->formatarNumeros($request->validated('numeros')),
+        ]);
+
+        return new JogoResource($jogo);
+    }
+
+    public function gerar(GerarJogosRequest $request, Bolao $bolao): JsonResponse
+    {
+        $existentes = $bolao->jogosDoConcursoAtual()->pluck('numeros')->flip()->all();
+        $novos = [];
+
+        while (count($novos) < $request->integer('quantidade_jogos')) {
+            $numeros = $bolao->modalidade->sortearNumeros($request->integer('quantidade_numeros'));
+
+            if (! isset($existentes[$numeros])) {
+                $existentes[$numeros] = true;
+                $novos[] = ['numeros' => $numeros, 'concurso' => $bolao->concurso_atual];
+            }
+        }
+
+        $jogos = DB::transaction(fn (): Collection => $bolao->jogos()->createMany($novos));
+
+        return JogoResource::collection($jogos)->response()->setStatusCode(201);
+    }
+
+    public function update(UpdateJogoRequest $request, Jogo $jogo): JogoResource
+    {
+        $this->impedirMudancaNoHistorico($jogo);
+        $dados = $request->validated();
+
+        if (isset($dados['numeros'])) {
+            $dados['numeros'] = $jogo->bolao->modalidade->formatarNumeros($dados['numeros']);
+        }
+
+        $jogo->update($dados);
+
+        return new JogoResource($jogo);
+    }
+
+    public function destroy(Jogo $jogo): Response
+    {
+        $this->impedirMudancaNoHistorico($jogo);
+        $jogo->delete();
+
+        return response()->noContent();
+    }
+
+    private function impedirMudancaNoHistorico(Jogo $jogo): void
+    {
+        abort_if($jogo->concurso !== $jogo->bolao->concurso_atual, 409, 'Este jogo é de um concurso já encerrado.');
+    }
+}
