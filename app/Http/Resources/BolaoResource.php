@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Bolao;
 use App\Models\ResultadoLoteria;
+use App\Services\DivisaoDeCotas;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,6 +28,8 @@ class BolaoResource extends JsonResource
             'cota_base' => (float) $this->cota_base,
             'concurso_atual' => $this->concurso_atual,
             'resultado_atual' => $this->whenLoaded('resultadoAtual', fn (ResultadoLoteria $resultado) => new ResultadoLoteriaResource($resultado)),
+            // Só na página do bolão: na lista custaria consultas para cada um.
+            'divisao' => $this->when($this->relationLoaded('resultadoAtual'), fn (): ?array => app(DivisaoDeCotas::class)->resumo($this->resource)),
             'total_arrecadado' => (float) $this->cotas_sum_valor,
             'saldo_anterior' => (float) $this->saldo_anterior,
             'total_gasto' => (float) $this->jogos_sum_valor_pago,

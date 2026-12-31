@@ -71,6 +71,16 @@ enum Modalidade: string
     }
 
     /**
+     * Uma cota não pode valer menos que uma aposta simples. Null quando o preço não é conhecido.
+     */
+    public function valorMinimoDaCota(): ?float
+    {
+        $volante = $this->volante();
+
+        return $volante === null ? null : $this->valorAposta($volante['minimo']);
+    }
+
+    /**
      * Quantidades de números aceitas e o valor de cada aposta. Vazio quando a modalidade não usa dezenas simples.
      *
      * @return list<array{quantidade_numeros: int, valor: float}>

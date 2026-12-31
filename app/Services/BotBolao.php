@@ -2,11 +2,11 @@
 
 namespace App\Services;
 
+use App\Exceptions\DivisaoDeCotasException;
 use App\Models\Bolao;
 use App\Models\Jogo;
 use App\Models\PagamentoPendente;
 use App\Models\Participante;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 
@@ -20,6 +20,8 @@ class BotBolao
     private const float VALOR_MAXIMO = 99999.99;
 
     private const string PRECISA_ENTRAR = 'Você ainda não está no bolão. Envie /entrar para participar.';
+
+    public function __construct(private DivisaoDeCotas $divisao) {}
 
     /**
      * @return ?string Null para conversa comum do grupo, que não começa com barra.
@@ -64,19 +66,25 @@ class BotBolao
 
     private function entrar(Bolao $bolao, string $telefone, ?string $nome): string
     {
-        return DB::transaction(function () use ($bolao, $telefone, $nome): string {
-            Bolao::lockForUpdate()->findOrFail($bolao->id);
-            $existente = $this->participante($bolao, $telefone);
+        try {
+            return $this->divisao->aoMudarCotas($bolao, fn (): string => $this->cadastrar($bolao, $telefone, $nome));
+        } catch (DivisaoDeCotasException) {
+            return 'No momento não há cotas disponíveis neste bolão, porque cada cota precisa valer pelo menos uma aposta simples. Fale com o organizador.';
+        }
+    }
 
-            if ($existente !== null) {
-                return $this->comParticipante($existente, fn (Participante $quem): string => "{$quem->nome}, você já está no bolão. Envie /saldo para ver a sua situação.");
-            }
+    private function cadastrar(Bolao $bolao, string $telefone, ?string $nome): string
+    {
+        $existente = $this->participante($bolao, $telefone);
 
-            $novo = $bolao->participantes()->create(['nome' => trim((string) $nome) ?: $telefone, 'telefone' => $telefone]);
+        if ($existente !== null) {
+            return $this->comParticipante($existente, fn (Participante $quem): string => "{$quem->nome}, você já está no bolão. Envie /saldo para ver a sua situação.");
+        }
 
-            return "Oi, {$novo->nome}! Você entrou no bolão {$bolao->nome}.\n\n"
-                ."A cota é de {$this->moeda((float) $bolao->cota_base)}. Depois de pagar, avise aqui com /pagar e o valor. Exemplo: /pagar {$this->exemploDeValor($bolao)}";
-        });
+        $novo = $bolao->participantes()->create(['nome' => trim((string) $nome) ?: $telefone, 'telefone' => $telefone]);
+
+        return "Oi, {$novo->nome}! Você entrou no bolão {$bolao->nome}.\n\n"
+            ."A cota é de {$this->moeda((float) $bolao->cota_base)}. Depois de pagar, avise aqui com /pagar e o valor. Exemplo: /pagar {$this->exemploDeValor($bolao)}";
     }
 
     private function pagar(Bolao $bolao, Participante $participante, string $argumento, string $mensagemId): string

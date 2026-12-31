@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\Modalidade;
+use App\Rules\CotaMinima;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -20,7 +21,7 @@ class UpdateBolaoRequest extends FormRequest
         return [
             'nome' => ['sometimes', 'required', 'string', 'min:2', 'max:255'],
             'modalidade' => ['sometimes', 'required', Rule::enum(Modalidade::class), $this->impedirTrocaComJogos(...)],
-            'cota_base' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
+            'cota_base' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99', new CotaMinima($this->enum('modalidade', Modalidade::class) ?? $this->route('bolao')->modalidade)],
             'ativo' => ['sometimes', 'required', 'boolean'],
         ];
     }

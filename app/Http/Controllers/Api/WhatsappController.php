@@ -8,12 +8,12 @@ use App\Http\Requests\ImportarParticipantesRequest;
 use App\Http\Requests\VincularGrupoRequest;
 use App\Http\Resources\ParticipanteResource;
 use App\Models\Bolao;
+use App\Services\DivisaoDeCotas;
 use App\Services\Whatsapp;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class WhatsappController extends Controller
@@ -70,10 +70,9 @@ class WhatsappController extends Controller
     /**
      * Cadastra os escolhidos e devolve só os novos; quem já está no bolão é ignorado.
      */
-    public function importar(ImportarParticipantesRequest $request, Bolao $bolao): AnonymousResourceCollection
+    public function importar(ImportarParticipantesRequest $request, Bolao $bolao, DivisaoDeCotas $divisao): AnonymousResourceCollection
     {
-        $criados = DB::transaction(function () use ($request, $bolao): Collection {
-            Bolao::lockForUpdate()->findOrFail($bolao->id);
+        $criados = $divisao->aoMudarCotas($bolao, function () use ($request, $bolao): Collection {
             $jaParticipam = $this->telefonesDoBolao($bolao);
 
             return $request->collect('participantes')

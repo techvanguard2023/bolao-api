@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateParticipanteRequest;
 use App\Http\Resources\ParticipanteResource;
 use App\Models\Bolao;
 use App\Models\Participante;
+use App\Services\DivisaoDeCotas;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
@@ -18,14 +19,14 @@ class ParticipanteController extends Controller
         return ParticipanteResource::collection($bolao->participantes()->orderBy('id')->get());
     }
 
-    public function store(StoreParticipanteRequest $request, Bolao $bolao): ParticipanteResource
+    public function store(StoreParticipanteRequest $request, Bolao $bolao, DivisaoDeCotas $divisao): ParticipanteResource
     {
-        return new ParticipanteResource($bolao->participantes()->create($request->validated()));
+        return new ParticipanteResource($divisao->aoMudarCotas($bolao, fn (): Participante => $bolao->participantes()->create($request->validated())));
     }
 
-    public function update(UpdateParticipanteRequest $request, Participante $participante): ParticipanteResource
+    public function update(UpdateParticipanteRequest $request, Participante $participante, DivisaoDeCotas $divisao): ParticipanteResource
     {
-        $participante->update($request->validated());
+        $divisao->aoMudarCotas($participante->bolao, fn (): bool => $participante->update($request->validated()));
 
         return new ParticipanteResource($participante);
     }
