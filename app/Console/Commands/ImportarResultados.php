@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
 use Illuminate\Validation\Rule;
 
 #[Signature('loterias:importar {modalidade?* : Ex.: megasena quina. Sem nada, todas as que têm estatísticas} {--ultimos= : Só os N concursos mais recentes}')]
-#[Description('Baixa da Caixa os resultados que faltam para as estatísticas')]
+#[Description('Baixa os resultados que faltam para as estatísticas')]
 class ImportarResultados extends Command
 {
     /**

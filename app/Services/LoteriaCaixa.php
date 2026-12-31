@@ -21,6 +21,11 @@ class LoteriaCaixa
      */
     private const int PAUSA_ENTRE_CONSULTAS_MS = 500;
 
+    /**
+     * Acima disso compensa baixar o histórico inteiro da reserva em um só pedido.
+     */
+    private const int MAXIMO_DE_CONSULTAS_AVULSAS = 10;
+
     private const int FALHAS_SEGUIDAS_PARA_DESISTIR = 5;
 
     /**
@@ -34,7 +39,8 @@ class LoteriaCaixa
     }
 
     /**
-     * Baixa os concursos que ainda faltam no banco, do mais novo para o mais antigo.
+     * Baixa os concursos que ainda faltam no banco. Quando são muitos, vêm de uma vez da reserva, e só o que
+     * ela não tiver é buscado um a um, do mais novo para o mais antigo.
      *
      * @param  ?int  $ultimos  Quantos concursos recentes considerar; null para todo o histórico.
      * @param  ?Closure(int, int): void  $progresso  Recebe quantos já foram e o total.
@@ -47,6 +53,8 @@ class LoteriaCaixa
         $ultimo = $this->guardar($modalidade, $this->buscarResultado($modalidade, insistir: true))->concurso;
         $guardados = ResultadoLoteria::where('modalidade', $modalidade)->whereNotNull('total_premios')->pluck('concurso')->all();
         $faltam = array_values(array_diff(range($ultimo, $ultimos === null ? 1 : max(1, $ultimo - $ultimos + 1)), $guardados));
+        $deUmaVez = count($faltam) > self::MAXIMO_DE_CONSULTAS_AVULSAS ? $this->importarDaReserva($modalidade, $faltam) : [];
+        $faltam = array_values(array_diff($faltam, $deUmaVez));
         $importados = 0;
         $falhasSeguidas = 0;
 
@@ -68,7 +76,54 @@ class LoteriaCaixa
             }
         }
 
-        return ['importados' => $importados, 'falhas' => count($faltam) - $importados];
+        return ['importados' => count($deUmaVez) + $importados, 'falhas' => count($faltam) - $importados];
+    }
+
+    /**
+     * Guarda, com um só pedido à reserva, os concursos pedidos que ela tiver.
+     *
+     * @param  list<int>  $concursos
+     * @return list<int> Os concursos guardados.
+     */
+    private function importarDaReserva(Modalidade $modalidade, array $concursos): array
+    {
+        $reserva = config('services.loterias_caixa.url_reserva');
+
+        if (blank($reserva)) {
+            return [];
+        }
+
+        try {
+            $historico = $this->consultar("{$reserva}/{$modalidade->value}", insistir: true, segundos: 60);
+        } catch (LoteriaIndisponivelException) {
+            return [];
+        }
+
+        $pedidos = array_flip($concursos);
+        $guardados = [];
+
+        foreach (array_chunk($historico, 500) as $parte) {
+            $linhas = [];
+
+            foreach ($parte as $dados) {
+                if (! is_array($dados) || ! isset($pedidos[$dados['concurso'] ?? null])) {
+                    continue;
+                }
+
+                try {
+                    $resultado = $this->interpretar($this->converterDaReserva($modalidade, $dados));
+                } catch (LoteriaIndisponivelException) {
+                    continue;
+                }
+
+                $linhas[$resultado['concurso']] = (new ResultadoLoteria(['modalidade' => $modalidade, ...$resultado]))->getAttributes();
+            }
+
+            ResultadoLoteria::upsert(array_values($linhas), ['modalidade', 'concurso']);
+            array_push($guardados, ...array_keys($linhas));
+        }
+
+        return $guardados;
     }
 
     /**
@@ -124,12 +179,12 @@ class LoteriaCaixa
         return ResultadoLoteria::updateOrCreate(['modalidade' => $modalidade, 'concurso' => $dados['concurso']], $dados);
     }
 
-    private function requisicao(bool $insistir): PendingRequest
+    private function requisicao(bool $insistir, int $segundos): PendingRequest
     {
         return Http::withUserAgent('Mozilla/5.0')
             ->acceptJson()
             ->connectTimeout(5)
-            ->timeout(15)
+            ->timeout($segundos)
             ->when($insistir, fn (PendingRequest $requisicao): PendingRequest => $requisicao->retry(
                 3,
                 fn (int $tentativa, Throwable $erro): int => 1000 * max(
@@ -175,10 +230,10 @@ class LoteriaCaixa
      *
      * @throws LoteriaIndisponivelException
      */
-    private function consultar(string $url, bool $insistir): array
+    private function consultar(string $url, bool $insistir, int $segundos = 15): array
     {
         try {
-            $resposta = $this->requisicao($insistir)->get($url);
+            $resposta = $this->requisicao($insistir, $segundos)->get($url);
         } catch (ConnectionException $exception) {
             throw new LoteriaIndisponivelException($exception->getMessage(), previous: $exception);
         }

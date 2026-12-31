@@ -148,6 +148,67 @@ class EstatisticaTest extends TestCase
         $this->getJson('/api/loterias/megasena/estatisticas')->assertJsonPath('concursos_faltando', 48);
     }
 
+    public function test_importa_muitos_concursos_da_reserva_em_um_so_pedido(): void
+    {
+        config(['services.loterias_caixa.url_reserva' => 'https://reserva.test/api']);
+        ResultadoLoteria::factory()->create(['concurso' => 5, 'total_premios' => 77]);
+        Http::preventStrayRequests();
+        Http::fake([
+            self::URL.'megasena' => $this->respostaDaCaixa(20),
+            self::URL.'megasena/2' => $this->respostaDaCaixa(2),
+            'https://reserva.test/api/megasena' => Http::response([
+                ...array_map($this->concursoDaReserva(...), array_diff(range(1, 20), [2, 3])),
+                ['concurso' => 3, 'dezenas' => []],
+            ]),
+            '*' => Http::response(null, 404),
+        ]);
+
+        $this->artisan('loterias:importar', ['modalidade' => ['megasena']])
+            ->expectsOutput('megasena: 17 importados, 1 falhas')
+            ->assertFailed();
+
+        $this->assertDatabaseCount('resultados_loteria', 19);
+        $this->assertDatabaseHas('resultados_loteria', ['concurso' => 5, 'total_premios' => 77]);
+        $importado = ResultadoLoteria::firstWhere('concurso', 1);
+        $this->assertSame(['01', '02', '03', '04', '05', '06'], $importado->dezenas);
+        $this->assertSame('2026-12-15', $importado->data_apuracao->toDateString());
+        $this->assertSame('2301.00', $importado->total_premios);
+    }
+
+    public function test_importa_um_a_um_quando_a_reserva_falha(): void
+    {
+        config(['services.loterias_caixa.url_reserva' => 'https://reserva.test/api']);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://reserva.test/*' => Http::response(null, 500),
+            self::URL.'quina' => $this->respostaDaCaixa(12),
+            ...array_combine(
+                array_map(fn (int $concurso): string => self::URL."quina/{$concurso}", range(1, 11)),
+                array_map($this->respostaDaCaixa(...), range(1, 11)),
+            ),
+        ]);
+
+        $this->artisan('loterias:importar', ['modalidade' => ['quina']])->assertSuccessful();
+
+        $this->assertDatabaseCount('resultados_loteria', 12);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function concursoDaReserva(int $concurso): array
+    {
+        return [
+            'concurso' => $concurso,
+            'data' => '15/12/2026',
+            'dezenas' => ['01', '02', '03', '04', '05', '06'],
+            'premiacoes' => [
+                ['faixa' => 1, 'ganhadores' => 2, 'valorPremio' => 1000.5],
+                ['faixa' => 2, 'ganhadores' => 3, 'valorPremio' => 100],
+            ],
+        ];
+    }
+
     private function respostaDaCaixa(int $concurso): mixed
     {
         return Http::response([
