@@ -53,7 +53,12 @@ class Jogo extends Model
      */
     public function valor(): ?float
     {
-        return $this->bolao->modalidade->valorAposta(count(Modalidade::separarNumeros($this->numeros)));
+        return $this->bolao->modalidade->valorAposta($this->quantidadeNumeros());
+    }
+
+    public function quantidadeNumeros(): int
+    {
+        return count(Modalidade::separarNumeros($this->numeros));
     }
 
     /**

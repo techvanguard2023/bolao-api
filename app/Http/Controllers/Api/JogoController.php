@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Modalidade;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\GerarJogosRequest;
 use App\Http\Requests\StoreJogoRequest;
@@ -23,8 +24,10 @@ class JogoController extends Controller
         return JogoResource::collection($bolao->jogosDoConcursoAtual()->orderBy('id')->get());
     }
 
-    public function store(StoreJogoRequest $request, Bolao $bolao): JogoResource
+    public function store(StoreJogoRequest $request, Bolao $bolao, DivisaoDeCotas $divisao): JogoResource
     {
+        $divisao->impedirJogoAbaixoDoMinimo($bolao, count(Modalidade::separarNumeros($request->validated('numeros'))));
+
         $jogo = $bolao->jogos()->create([
             'concurso' => $bolao->concurso_atual,
             'numeros' => $bolao->modalidade->formatarNumeros($request->validated('numeros')),
@@ -33,8 +36,10 @@ class JogoController extends Controller
         return new JogoResource($jogo);
     }
 
-    public function gerar(GerarJogosRequest $request, Bolao $bolao): JsonResponse
+    public function gerar(GerarJogosRequest $request, Bolao $bolao, DivisaoDeCotas $divisao): JsonResponse
     {
+        $divisao->impedirJogoAbaixoDoMinimo($bolao, $request->integer('quantidade_numeros'));
+
         $existentes = $bolao->jogosDoConcursoAtual()->pluck('numeros')->flip()->all();
         $novos = [];
 
@@ -61,23 +66,25 @@ class JogoController extends Controller
             $dados['numeros'] = $jogo->bolao->modalidade->formatarNumeros($dados['numeros']);
         }
 
-        if (isset($dados['valor_pago']) && ! $jogo->feito()) {
-            $divisao->impedirApostaAbaixoDoMinimo($jogo->bolao);
+        $marcandoComoFeito = isset($dados['valor_pago']) && ! $jogo->feito();
+        $jogo->fill($dados);
+
+        if ($marcandoComoFeito || $jogo->isDirty('numeros') || ($jogo->isDirty('ativo') && $jogo->ativo)) {
+            $divisao->impedirJogoAbaixoDoMinimo($jogo->bolao, $jogo->quantidadeNumeros());
         }
 
-        $jogo->update($dados);
+        $jogo->save();
 
         return new JogoResource($jogo);
     }
 
     /**
      * Marca como feitos, pelo preço da Caixa, os jogos ativos que ainda não foram marcados.
+     * Os que ficam abaixo do valor mínimo por cota continuam por fazer.
      */
     public function marcarFeitos(Bolao $bolao, DivisaoDeCotas $divisao): AnonymousResourceCollection
     {
-        $divisao->impedirApostaAbaixoDoMinimo($bolao);
-
-        DB::transaction(fn () => $bolao->jogosDoConcursoAtual()->where('ativo', true)->whereNull('valor_pago')->lockForUpdate()->get()
+        DB::transaction(fn () => $divisao->jogosPermitidos($bolao, $bolao->jogosDoConcursoAtual()->where('ativo', true)->whereNull('valor_pago')->lockForUpdate()->get())
             ->reject(fn (Jogo $jogo): bool => $jogo->valor() === null)
             ->each(fn (Jogo $jogo): bool => $jogo->update(['valor_pago' => $jogo->valor()])));
 

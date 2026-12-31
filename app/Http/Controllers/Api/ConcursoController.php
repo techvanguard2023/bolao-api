@@ -10,6 +10,7 @@ use App\Models\Bolao;
 use App\Models\Jogo;
 use App\Models\Participante;
 use App\Models\ResultadoLoteria;
+use App\Services\DivisaoDeCotas;
 use App\Services\LoteriaCaixa;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -65,12 +66,13 @@ class ConcursoController extends Controller
 
     /**
      * Guarda o concurso atual no histórico e abre o próximo só com a sobra de dinheiro como saldo.
+     * Só são copiados os jogos que respeitam o valor mínimo por cota.
      *
      * @return array{concurso_atual: int}
      */
-    public function encerrar(EncerrarConcursoRequest $request, Bolao $bolao): array
+    public function encerrar(EncerrarConcursoRequest $request, Bolao $bolao, DivisaoDeCotas $divisao): array
     {
-        return DB::transaction(function () use ($request, $bolao): array {
+        return DB::transaction(function () use ($request, $bolao, $divisao): array {
             $bolao = Bolao::lockForUpdate()->findOrFail($bolao->id);
 
             abort_if($bolao->concurso_atual !== $request->integer('concurso'), 409, 'O concurso deste bolão mudou. Recarregue a página e tente de novo.');
@@ -95,7 +97,7 @@ class ConcursoController extends Controller
             ]);
 
             if ($request->boolean('copiar_jogos')) {
-                $bolao->jogos()->createMany($jogos->map(fn (Jogo $jogo): array => [
+                $bolao->jogos()->createMany($divisao->jogosPermitidos($bolao, $jogos)->map(fn (Jogo $jogo): array => [
                     'numeros' => $jogo->numeros,
                     'concurso' => $bolao->concurso_atual,
                 ]));
