@@ -65,9 +65,22 @@ class JogoController extends Controller
         return new JogoResource($jogo);
     }
 
+    /**
+     * Marca como feitos, pelo preço da Caixa, os jogos ativos que ainda não foram marcados.
+     */
+    public function marcarFeitos(Bolao $bolao): AnonymousResourceCollection
+    {
+        DB::transaction(fn () => $bolao->jogosDoConcursoAtual()->where('ativo', true)->whereNull('valor_pago')->lockForUpdate()->get()
+            ->reject(fn (Jogo $jogo): bool => $jogo->valor() === null)
+            ->each(fn (Jogo $jogo): bool => $jogo->update(['valor_pago' => $jogo->valor()])));
+
+        return $this->index($bolao);
+    }
+
     public function destroy(Jogo $jogo): Response
     {
         $this->impedirMudancaNoHistorico($jogo);
+        abort_if($jogo->feito(), 409, 'Este jogo já foi feito. Desfaça a marcação antes de remover.');
         $jogo->delete();
 
         return response()->noContent();

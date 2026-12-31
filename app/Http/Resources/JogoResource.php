@@ -23,6 +23,7 @@ class JogoResource extends JsonResource
             'bolao_id' => $this->bolao_id,
             'numeros' => $this->numeros,
             'valor' => $this->valor(),
+            'valor_pago' => $this->feito() ? (float) $this->valor_pago : null,
             'ativo' => $this->ativo,
             'concurso' => $this->concurso,
             'conferencia' => $this->conferencia(),

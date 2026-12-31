@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Retrato de quem devia e quem pagou no momento em que o concurso foi encerrado.
  */
 #[Table('concursos_encerrados')]
-#[Fillable(['concurso', 'cota_base', 'total_arrecadado', 'participantes'])]
+#[Fillable(['concurso', 'cota_base', 'total_arrecadado', 'saldo_anterior', 'total_gasto', 'participantes'])]
 class ConcursoEncerrado extends Model
 {
     /** @use HasFactory<ConcursoEncerradoFactory> */
@@ -30,6 +30,8 @@ class ConcursoEncerrado extends Model
             'concurso' => 'integer',
             'cota_base' => 'decimal:2',
             'total_arrecadado' => 'decimal:2',
+            'saldo_anterior' => 'decimal:2',
+            'total_gasto' => 'decimal:2',
             'participantes' => 'array',
         ];
     }

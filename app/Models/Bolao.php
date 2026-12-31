@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
 #[Table('boloes')]
-#[Fillable(['nome', 'modalidade', 'ativo', 'cota_base', 'concurso_atual', 'whatsapp_group_id', 'whatsapp_group_name'])]
+#[Fillable(['nome', 'modalidade', 'ativo', 'cota_base', 'concurso_atual', 'saldo_anterior', 'whatsapp_group_id', 'whatsapp_group_name'])]
 class Bolao extends Model
 {
     /** @use HasFactory<BolaoFactory> */
@@ -26,6 +26,7 @@ class Bolao extends Model
      */
     protected $attributes = [
         'ativo' => true,
+        'saldo_anterior' => 0,
     ];
 
     /**
@@ -45,6 +46,7 @@ class Bolao extends Model
             'ativo' => 'boolean',
             'cota_base' => 'decimal:2',
             'concurso_atual' => 'integer',
+            'saldo_anterior' => 'decimal:2',
         ];
     }
 

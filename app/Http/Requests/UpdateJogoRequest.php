@@ -18,6 +18,7 @@ class UpdateJogoRequest extends FormRequest
         return [
             'numeros' => ['sometimes', 'required', 'string', 'max:255', new NumerosDaModalidade($this->route('jogo')->bolao->modalidade)],
             'ativo' => ['sometimes', 'required', 'boolean'],
+            'valor_pago' => ['sometimes', 'nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'],
         ];
     }
 }

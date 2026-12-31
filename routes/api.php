@@ -56,6 +56,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/boloes/{bolao}/jogos', [JogoController::class, 'index']);
     Route::post('/boloes/{bolao}/jogos', [JogoController::class, 'store']);
     Route::post('/boloes/{bolao}/jogos/gerar', [JogoController::class, 'gerar']);
+    Route::post('/boloes/{bolao}/jogos/marcar-feitos', [JogoController::class, 'marcarFeitos']);
     Route::put('/jogos/{jogo}', [JogoController::class, 'update']);
     Route::delete('/jogos/{jogo}', [JogoController::class, 'destroy']);
 

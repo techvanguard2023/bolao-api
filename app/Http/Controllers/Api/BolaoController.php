@@ -65,15 +65,16 @@ class BolaoController extends Controller
     }
 
     /**
-     * Carrega o total arrecadado e quantos participantes já pagaram no concurso atual.
+     * Carrega o total arrecadado, o gasto com jogos e quantos participantes já pagaram no concurso atual.
      *
      * @param  Collection<int, Bolao>  $boloes
      */
     private function carregarResumo(Collection $boloes): void
     {
         $doConcursoAtual = fn (Builder $query) => $query->whereColumn('cotas.concurso', '<=>', 'boloes.concurso_atual');
+        $jogosDoConcursoAtual = fn (Builder $query) => $query->whereColumn('jogos.concurso', '<=>', 'boloes.concurso_atual');
 
-        $boloes->loadSum(['cotas' => $doConcursoAtual], 'valor')->loadCount([
+        $boloes->loadSum(['cotas' => $doConcursoAtual], 'valor')->loadSum(['jogos' => $jogosDoConcursoAtual], 'valor_pago')->loadCount([
             'participantes',
             'participantes as pagantes_count' => fn (Builder $query) => $query->whereHas('cotas', $doConcursoAtual),
         ]);

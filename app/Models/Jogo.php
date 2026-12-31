@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Table('jogos')]
-#[Fillable(['concurso', 'numeros', 'ativo'])]
+#[Fillable(['concurso', 'numeros', 'valor_pago', 'ativo'])]
 class Jogo extends Model
 {
     /** @use HasFactory<JogoFactory> */
@@ -36,7 +36,16 @@ class Jogo extends Model
         return [
             'ativo' => 'boolean',
             'concurso' => 'integer',
+            'valor_pago' => 'decimal:2',
         ];
+    }
+
+    /**
+     * A aposta foi registrada na lotérica, e o valor pago sai do dinheiro do bolão.
+     */
+    public function feito(): bool
+    {
+        return $this->valor_pago !== null;
     }
 
     /**

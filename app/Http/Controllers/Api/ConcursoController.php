@@ -64,7 +64,7 @@ class ConcursoController extends Controller
     }
 
     /**
-     * Guarda o concurso atual no histórico e abre o próximo com o saldo zerado.
+     * Guarda o concurso atual no histórico e abre o próximo só com a sobra de dinheiro como saldo.
      *
      * @return array{concurso_atual: int}
      */
@@ -77,16 +77,22 @@ class ConcursoController extends Controller
             abort_if($bolao->pagamentosPendentes()->exists(), 409, 'Há avisos de pagamento do WhatsApp esperando. Confirme ou recuse todos antes de encerrar o concurso.');
 
             $totalArrecadado = (float) $bolao->cotasDoConcursoAtual()->sum('valor');
+            $totalGasto = (float) $bolao->jogosDoConcursoAtual()->sum('valor_pago');
 
             $bolao->concursosEncerrados()->create([
                 'concurso' => $bolao->concurso_atual,
                 'cota_base' => $bolao->cota_base,
                 'total_arrecadado' => $totalArrecadado,
+                'saldo_anterior' => $bolao->saldo_anterior,
+                'total_gasto' => $totalGasto,
                 'participantes' => $this->retratarParticipantes($bolao, $totalArrecadado),
             ]);
 
             $jogos = $bolao->jogosDoConcursoAtual()->where('ativo', true)->orderBy('id')->get();
-            $bolao->update(['concurso_atual' => $request->integer('proximo_concurso')]);
+            $bolao->update([
+                'concurso_atual' => $request->integer('proximo_concurso'),
+                'saldo_anterior' => round($bolao->saldo_anterior + $totalArrecadado - $totalGasto, 2),
+            ]);
 
             if ($request->boolean('copiar_jogos')) {
                 $bolao->jogos()->createMany($jogos->map(fn (Jogo $jogo): array => [

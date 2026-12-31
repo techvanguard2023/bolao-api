@@ -221,6 +221,38 @@ class ConcursoTest extends TestCase
         ]])->assertJsonCount(3, '0.participantes');
     }
 
+    public function test_encerrar_leva_a_sobra_para_o_proximo_concurso(): void
+    {
+        $bolao = Bolao::factory()->create();
+        Cota::factory()->for($bolao)->create(['valor' => 50]);
+        Jogo::factory()->for($bolao)->create(['valor_pago' => 42]);
+        Jogo::factory()->for($bolao)->create();
+        Sanctum::actingAs($bolao->user);
+        $url = "/api/boloes/{$bolao->id}";
+
+        $this->postJson("{$url}/concurso/encerrar", ['concurso' => 3000, 'proximo_concurso' => 3001, 'copiar_jogos' => true])->assertOk();
+
+        $this->getJson($url)->assertJson(['total_arrecadado' => 0, 'saldo_anterior' => 8, 'total_gasto' => 0, 'saldo' => 8]);
+        $this->getJson("{$url}/jogos")->assertJsonCount(2)->assertJsonPath('0.valor_pago', null);
+
+        Jogo::factory()->for($bolao->refresh())->create(['valor_pago' => 10]);
+        $this->postJson("{$url}/concurso/encerrar", ['concurso' => 3001, 'proximo_concurso' => 3002])->assertOk();
+
+        $this->getJson($url)->assertJson(['saldo_anterior' => -2, 'saldo' => -2]);
+        $this->getJson("{$url}/concursos")->assertJson([
+            ['concurso' => 3001, 'saldo_anterior' => 8, 'total_arrecadado' => 0, 'total_gasto' => 10, 'saldo' => -2],
+            ['concurso' => 3000, 'saldo_anterior' => 0, 'total_arrecadado' => 50, 'total_gasto' => 42, 'saldo' => 8],
+        ]);
+    }
+
+    public function test_concurso_encerrado_antes_do_controle_de_gastos_nao_mostra_sobra(): void
+    {
+        $encerrado = ConcursoEncerrado::factory()->create(['total_arrecadado' => 100]);
+        Sanctum::actingAs($encerrado->bolao->user);
+
+        $this->getJson("/api/boloes/{$encerrado->bolao_id}/concursos")->assertJsonPath('0.total_gasto', null)->assertJsonPath('0.saldo', null);
+    }
+
     public function test_encerrar_pode_copiar_so_os_jogos_ativos(): void
     {
         $bolao = Bolao::factory()->create();
