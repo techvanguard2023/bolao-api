@@ -66,6 +66,7 @@ class ConcursoController extends Controller
 
     /**
      * Guarda o concurso atual no histórico e abre o próximo só com a sobra de dinheiro como saldo.
+     * O valor da cota pode mudar para o próximo; o histórico guarda o que valia.
      * Só são copiados os jogos que respeitam o valor mínimo por cota.
      *
      * @return array{concurso_atual: int}
@@ -92,6 +93,7 @@ class ConcursoController extends Controller
 
             $jogos = $bolao->jogosDoConcursoAtual()->where('ativo', true)->orderBy('id')->get();
             $bolao->update([
+                'cota_base' => $request->validated('cota_base', $bolao->cota_base),
                 'concurso_atual' => $request->integer('proximo_concurso'),
                 'saldo_anterior' => round($bolao->saldo_anterior + $totalArrecadado - $totalGasto, 2),
             ]);

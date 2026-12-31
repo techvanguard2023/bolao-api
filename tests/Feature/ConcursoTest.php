@@ -266,6 +266,24 @@ class ConcursoTest extends TestCase
         $this->assertDatabaseCount('jogos', 3);
     }
 
+    public function test_encerrar_pode_mudar_o_valor_da_cota_so_do_proximo_concurso(): void
+    {
+        $bolao = Bolao::factory()->create();
+        Sanctum::actingAs($bolao->user);
+        $url = "/api/boloes/{$bolao->id}";
+        $dados = ['concurso' => 3000, 'proximo_concurso' => 3001];
+
+        $this->postJson("{$url}/concurso/encerrar", [...$dados, 'cota_base' => 5.99])->assertJsonValidationErrors('cota_base');
+        $this->assertSame(3000, $bolao->refresh()->concurso_atual);
+
+        $this->postJson("{$url}/concurso/encerrar", [...$dados, 'cota_base' => 10])->assertOk();
+        $this->getJson($url)->assertJsonPath('cota_base', 10);
+        $this->getJson("{$url}/concursos")->assertJsonPath('0.cota_base', 25);
+
+        $this->postJson("{$url}/concurso/encerrar", ['concurso' => 3001, 'proximo_concurso' => 3002])->assertOk();
+        $this->getJson($url)->assertJsonPath('cota_base', 10);
+    }
+
     public function test_encerrar_duas_vezes_ou_voltar_no_tempo_e_recusado(): void
     {
         $bolao = Bolao::factory()->create();

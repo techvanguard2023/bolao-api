@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\CotaMinima;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -29,6 +30,7 @@ class EncerrarConcursoRequest extends FormRequest
             'concurso' => ['required', 'integer'],
             'proximo_concurso' => ['required', 'integer', 'gt:concurso', 'max:4294967295', Rule::unique('concursos_encerrados', 'concurso')->where('bolao_id', $this->route('bolao')->id)],
             'copiar_jogos' => ['sometimes', 'boolean'],
+            'cota_base' => ['sometimes', 'required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99', new CotaMinima($this->route('bolao')->modalidade)],
         ];
     }
 }
