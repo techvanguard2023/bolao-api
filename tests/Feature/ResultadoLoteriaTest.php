@@ -89,20 +89,46 @@ class ResultadoLoteriaTest extends TestCase
             ->assertJson(['valor_acumulado_proximo' => null, 'data_proximo_concurso' => null]);
     }
 
-    public function test_usa_o_espelho_quando_a_caixa_recusa_o_servidor(): void
+    public function test_usa_a_reserva_quando_a_caixa_recusa_o_servidor(): void
     {
-        config(['services.loterias_caixa.url_reserva' => 'https://espelho.test/loteria']);
+        config(['services.loterias_caixa.url_reserva' => 'https://reserva.test/api']);
         Http::fake([
             self::URL.'*' => Http::response('<html>Acesso negado</html>', 403),
-            'https://espelho.test/loteria/quina/ultimo' => Http::response(['numero' => 7199, 'dataApuracao' => '30/12/2026', 'listaDezenas' => ['10', '41', '58', '67', '68']]),
+            'https://reserva.test/api/duplasena/latest' => Http::response([
+                'loteria' => 'duplasena',
+                'concurso' => 3050,
+                'data' => '30/12/2026',
+                'dezenas' => ['12', '23', '27', '34', '47', '48', '04', '05', '15', '33', '38', '49'],
+                'trevos' => [],
+                'premiacoes' => [
+                    ['descricao' => '6 acertos', 'faixa' => 1, 'ganhadores' => 2, 'valorPremio' => 1000.5],
+                    ['descricao' => '5 acertos', 'faixa' => 2, 'ganhadores' => 3, 'valorPremio' => 100],
+                ],
+                'acumulou' => true,
+                'proximoConcurso' => 3051,
+                'dataProximoConcurso' => '04/01/2027',
+                'valorEstimadoProximoConcurso' => 1500000.0,
+            ]),
         ]);
 
-        $this->postJson('/api/loterias/quina/resultado/atualizar')->assertOk()->assertJsonPath('concurso', 7199);
+        $this->postJson('/api/loterias/duplasena/resultado/atualizar')->assertOk()->assertExactJson([
+            'modalidade' => 'duplasena',
+            'concurso' => 3050,
+            'data_apuracao' => '2026-12-30T12:00:00-03:00',
+            'dezenas' => ['12', '23', '27', '34', '47', '48'],
+            'dezenas_segundo_sorteio' => ['04', '05', '15', '33', '38', '49'],
+            'trevos' => null,
+            'acumulado' => true,
+            'valor_acumulado_proximo' => 1500000,
+            'data_proximo_concurso' => '2027-01-04T12:00:00-03:00',
+            'numero_concurso_proximo' => 3051,
+        ]);
+        $this->assertDatabaseHas('resultados_loteria', ['ganhadores_principal' => 2, 'premio_principal' => 1000.5, 'total_premios' => 2301]);
     }
 
-    public function test_nao_consulta_o_espelho_quando_a_caixa_responde(): void
+    public function test_nao_consulta_a_reserva_quando_a_caixa_responde(): void
     {
-        config(['services.loterias_caixa.url_reserva' => 'https://espelho.test/loteria']);
+        config(['services.loterias_caixa.url_reserva' => 'https://reserva.test/api']);
         Http::fake([self::URL.'quina' => Http::response(['numero' => 7199, 'listaDezenas' => ['10', '41', '58', '67', '68']])]);
 
         $this->postJson('/api/loterias/quina/resultado/atualizar')->assertOk();

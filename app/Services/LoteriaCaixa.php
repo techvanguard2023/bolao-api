@@ -9,7 +9,6 @@ use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
@@ -143,7 +142,7 @@ class LoteriaCaixa
     }
 
     /**
-     * Pergunta à Caixa e, se ela não responder direito, ao espelho público, que usa o mesmo formato.
+     * Pergunta à Caixa e, se ela não responder direito, à API pública de reserva.
      *
      * @return array<string, mixed>
      *
@@ -155,7 +154,7 @@ class LoteriaCaixa
         $reserva = config('services.loterias_caixa.url_reserva');
 
         try {
-            return $this->consultar(rtrim("{$caixa}/{$modalidade->value}/{$concurso}", '/'), $insistir);
+            return $this->interpretar($this->consultar(rtrim("{$caixa}/{$modalidade->value}/{$concurso}", '/'), $insistir));
         } catch (LoteriaIndisponivelException $falhaDaCaixa) {
             if (blank($reserva)) {
                 throw $falhaDaCaixa;
@@ -163,7 +162,9 @@ class LoteriaCaixa
         }
 
         try {
-            return $this->consultar("{$reserva}/{$modalidade->value}/".($concurso ?? 'ultimo'), $insistir);
+            $dados = $this->consultar("{$reserva}/{$modalidade->value}/".($concurso ?? 'latest'), $insistir);
+
+            return $this->interpretar($this->converterDaReserva($modalidade, $dados));
         } catch (LoteriaIndisponivelException $falhaDaReserva) {
             throw new LoteriaIndisponivelException("{$falhaDaCaixa->getMessage()} {$falhaDaReserva->getMessage()}", previous: $falhaDaReserva);
         }
@@ -182,19 +183,55 @@ class LoteriaCaixa
             throw new LoteriaIndisponivelException($exception->getMessage(), previous: $exception);
         }
 
-        return $this->interpretar($resposta)
-            ?? throw new LoteriaIndisponivelException("Resposta inesperada de {$url} (HTTP {$resposta->status()}).");
+        $dados = $resposta->json();
+
+        if ($resposta->failed() || ! is_array($dados)) {
+            throw new LoteriaIndisponivelException("Resposta inesperada de {$url} (HTTP {$resposta->status()}).");
+        }
+
+        return $dados;
     }
 
     /**
-     * @return ?array{concurso: int, data_apuracao: ?Carbon, dezenas: list<string>, dezenas_segundo_sorteio: ?list<string>, trevos: ?list<string>, acumulado: bool, ganhadores_principal: ?int, premio_principal: ?float, total_premios: ?float, valor_acumulado_proximo: ?float, data_proximo_concurso: ?Carbon, numero_concurso_proximo: ?int}
+     * Passa a resposta da reserva para os nomes que a Caixa usa.
+     *
+     * @param  array<string, mixed>  $dados
+     * @return array<string, mixed>
      */
-    private function interpretar(Response $resposta): ?array
+    private function converterDaReserva(Modalidade $modalidade, array $dados): array
     {
-        $dados = $resposta->json();
+        $sorteios = $modalidade === Modalidade::DuplaSena
+            ? array_chunk($dados['dezenas'] ?? [], 6)
+            : [$dados['dezenas'] ?? []];
 
-        if ($resposta->failed() || empty($dados['numero']) || empty($dados['listaDezenas'])) {
-            return null;
+        return [
+            'numero' => $dados['concurso'] ?? null,
+            'dataApuracao' => $dados['data'] ?? null,
+            'listaDezenas' => $sorteios[0] ?? [],
+            'listaDezenasSegundoSorteio' => $sorteios[1] ?? null,
+            'trevosSorteados' => $dados['trevos'] ?? null,
+            'acumulado' => $dados['acumulou'] ?? false,
+            'listaRateioPremio' => array_map(fn (array $faixa): array => [
+                'faixa' => $faixa['faixa'],
+                'numeroDeGanhadores' => $faixa['ganhadores'],
+                'valorPremio' => $faixa['valorPremio'],
+            ], $dados['premiacoes'] ?? []),
+            'valorEstimadoProximoConcurso' => $dados['valorEstimadoProximoConcurso'] ?? null,
+            'dataProximoConcurso' => $dados['dataProximoConcurso'] ?? null,
+            'numeroConcursoProximo' => $dados['proximoConcurso'] ?? null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $dados
+     * @return array{concurso: int, data_apuracao: ?Carbon, dezenas: list<string>, dezenas_segundo_sorteio: ?list<string>, trevos: ?list<string>, acumulado: bool, ganhadores_principal: ?int, premio_principal: ?float, total_premios: ?float, valor_acumulado_proximo: ?float, data_proximo_concurso: ?Carbon, numero_concurso_proximo: ?int}
+     *
+     * @throws LoteriaIndisponivelException
+     */
+    private function interpretar(array $dados): array
+    {
+        if (empty($dados['numero']) || empty($dados['listaDezenas'])) {
+            throw new LoteriaIndisponivelException('A resposta veio sem o número do concurso ou sem as dezenas.');
         }
 
         $faixas = collect($dados['listaRateioPremio'] ?? []);
