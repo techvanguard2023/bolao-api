@@ -89,7 +89,7 @@ class ConexaoWhatsappTest extends TestCase
         $usuario = $this->entrar('minha');
         Http::fake(['*' => Http::response(null, 500)]);
 
-        $this->deleteJson('/api/whatsapp')->assertStatus(502);
+        $this->deleteJson('/api/whatsapp')->assertStatus(424);
 
         $this->assertSame('minha', $usuario->refresh()->whatsapp_sessao);
     }

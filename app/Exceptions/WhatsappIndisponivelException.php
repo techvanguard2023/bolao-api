@@ -8,7 +8,7 @@ use Throwable;
 
 class WhatsappIndisponivelException extends Exception
 {
-    public function __construct(string $message, private int $status = 502, ?Throwable $previous = null)
+    public function __construct(string $message, private int $status = 424, ?Throwable $previous = null)
     {
         parent::__construct($message, previous: $previous);
     }

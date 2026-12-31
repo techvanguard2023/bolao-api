@@ -89,7 +89,28 @@ class ResultadoLoteriaTest extends TestCase
             ->assertJson(['valor_acumulado_proximo' => null, 'data_proximo_concurso' => null]);
     }
 
-    public function test_falha_da_caixa_responde_502_sem_gravar_nada(): void
+    public function test_usa_o_espelho_quando_a_caixa_recusa_o_servidor(): void
+    {
+        config(['services.loterias_caixa.url_reserva' => 'https://espelho.test/loteria']);
+        Http::fake([
+            self::URL.'*' => Http::response('<html>Acesso negado</html>', 403),
+            'https://espelho.test/loteria/quina/ultimo' => Http::response(['numero' => 7199, 'dataApuracao' => '30/12/2026', 'listaDezenas' => ['10', '41', '58', '67', '68']]),
+        ]);
+
+        $this->postJson('/api/loterias/quina/resultado/atualizar')->assertOk()->assertJsonPath('concurso', 7199);
+    }
+
+    public function test_nao_consulta_o_espelho_quando_a_caixa_responde(): void
+    {
+        config(['services.loterias_caixa.url_reserva' => 'https://espelho.test/loteria']);
+        Http::fake([self::URL.'quina' => Http::response(['numero' => 7199, 'listaDezenas' => ['10', '41', '58', '67', '68']])]);
+
+        $this->postJson('/api/loterias/quina/resultado/atualizar')->assertOk();
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_falha_da_caixa_responde_424_sem_gravar_nada(): void
     {
         Http::fake([
             self::URL.'supersete' => Http::response(['Message' => 'An error has occurred.'], 200),
@@ -99,7 +120,7 @@ class ResultadoLoteriaTest extends TestCase
 
         foreach (['supersete', 'quina', 'lotofacil'] as $modalidade) {
             $this->postJson("/api/loterias/{$modalidade}/resultado/atualizar")
-                ->assertStatus(502)
+                ->assertStatus(424)
                 ->assertJsonPath('message', 'O serviço de resultados da Caixa está indisponível para esta modalidade. Tente novamente mais tarde.');
         }
 

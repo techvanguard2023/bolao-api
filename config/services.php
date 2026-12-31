@@ -46,6 +46,8 @@ return [
 
     'loterias_caixa' => [
         'url' => env('LOTERIAS_CAIXA_URL', 'https://servicebus2.caixa.gov.br/portaldeloterias/api'),
+        // Espelho público usado quando a Caixa recusa o servidor. Vazio desliga.
+        'url_reserva' => env('LOTERIAS_RESERVA_URL', 'https://api.guidi.dev.br/loteria'),
     ],
 
 ];

@@ -161,7 +161,7 @@ class WhatsappTest extends TestCase
      */
     public static function falhas(): array
     {
-        return ['chave errada' => [401, 502, 'recusou a chave'], 'sessão desconectada' => [422, 409, 'Conecte o seu WhatsApp'], 'erro interno' => [500, 502, 'HTTP 500']];
+        return ['chave errada' => [401, 424, 'recusou a chave'], 'sessão desconectada' => [422, 409, 'Conecte o seu WhatsApp'], 'erro interno' => [500, 424, 'HTTP 500']];
     }
 
     public function test_avisa_quando_falta_configurar(): void
@@ -169,7 +169,7 @@ class WhatsappTest extends TestCase
         config(['services.waha.key' => null]);
         $this->bolaoDoDono();
 
-        $this->getJson('/api/whatsapp/grupos')->assertStatus(502)->assertJsonPath('message', fn (string $mensagem): bool => str_contains($mensagem, 'WAHA_API_KEY'));
+        $this->getJson('/api/whatsapp/grupos')->assertStatus(424)->assertJsonPath('message', fn (string $mensagem): bool => str_contains($mensagem, 'WAHA_API_KEY'));
     }
 
     /**

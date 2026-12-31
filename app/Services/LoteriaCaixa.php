@@ -45,7 +45,7 @@ class LoteriaCaixa
      */
     public function importarHistorico(Modalidade $modalidade, ?int $ultimos = null, ?Closure $progresso = null): array
     {
-        $ultimo = $this->atualizar($modalidade)->concurso;
+        $ultimo = $this->guardar($modalidade, $this->buscarResultado($modalidade, insistir: true))->concurso;
         $guardados = ResultadoLoteria::where('modalidade', $modalidade)->whereNotNull('total_premios')->pluck('concurso')->all();
         $faltam = array_values(array_diff(range($ultimo, $ultimos === null ? 1 : max(1, $ultimo - $ultimos + 1)), $guardados));
         $importados = 0;
@@ -127,8 +127,7 @@ class LoteriaCaixa
 
     private function requisicao(bool $insistir): PendingRequest
     {
-        return Http::baseUrl(config('services.loterias_caixa.url'))
-            ->withUserAgent('Mozilla/5.0')
+        return Http::withUserAgent('Mozilla/5.0')
             ->acceptJson()
             ->connectTimeout(5)
             ->timeout(15)
@@ -144,21 +143,47 @@ class LoteriaCaixa
     }
 
     /**
+     * Pergunta à Caixa e, se ela não responder direito, ao espelho público, que usa o mesmo formato.
+     *
      * @return array<string, mixed>
      *
      * @throws LoteriaIndisponivelException
      */
-    private function buscarResultado(Modalidade $modalidade, ?int $concurso, bool $insistir = false): array
+    private function buscarResultado(Modalidade $modalidade, ?int $concurso = null, bool $insistir = false): array
+    {
+        $caixa = config('services.loterias_caixa.url');
+        $reserva = config('services.loterias_caixa.url_reserva');
+
+        try {
+            return $this->consultar(rtrim("{$caixa}/{$modalidade->value}/{$concurso}", '/'), $insistir);
+        } catch (LoteriaIndisponivelException $falhaDaCaixa) {
+            if (blank($reserva)) {
+                throw $falhaDaCaixa;
+            }
+        }
+
+        try {
+            return $this->consultar("{$reserva}/{$modalidade->value}/".($concurso ?? 'ultimo'), $insistir);
+        } catch (LoteriaIndisponivelException $falhaDaReserva) {
+            throw new LoteriaIndisponivelException("{$falhaDaCaixa->getMessage()} {$falhaDaReserva->getMessage()}", previous: $falhaDaReserva);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws LoteriaIndisponivelException
+     */
+    private function consultar(string $url, bool $insistir): array
     {
         try {
-            $resposta = $this->requisicao($insistir)
-                ->get($concurso === null ? $modalidade->value : "{$modalidade->value}/{$concurso}");
+            $resposta = $this->requisicao($insistir)->get($url);
         } catch (ConnectionException $exception) {
             throw new LoteriaIndisponivelException($exception->getMessage(), previous: $exception);
         }
 
         return $this->interpretar($resposta)
-            ?? throw new LoteriaIndisponivelException("Resposta inesperada da Caixa para {$modalidade->value} (HTTP {$resposta->status()}).");
+            ?? throw new LoteriaIndisponivelException("Resposta inesperada de {$url} (HTTP {$resposta->status()}).");
     }
 
     /**
