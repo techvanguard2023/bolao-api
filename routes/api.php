@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\EstatisticaController;
 use App\Http\Controllers\Api\JogoController;
 use App\Http\Controllers\Api\PagamentoPendenteController;
 use App\Http\Controllers\Api\ParticipanteController;
+use App\Http\Controllers\Api\RelatorioController;
 use App\Http\Controllers\Api\ResultadoLoteriaController;
 use App\Http\Controllers\Api\WhatsappController;
 use App\Http\Middleware\AutenticarBot;
@@ -66,6 +67,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::put('/boloes/{bolao}/concurso/resultado', [ConcursoController::class, 'informarResultado']);
     Route::delete('/boloes/{bolao}/concurso/resultado', [ConcursoController::class, 'apagarResultado']);
     Route::post('/boloes/{bolao}/concurso/encerrar', [ConcursoController::class, 'encerrar']);
+
+    Route::get('/boloes/{bolao}/pdf/{relatorio}', RelatorioController::class)->middleware('throttle:30,1');
 
     Route::get('/loterias/{modalidade}/apostas', [ApostaController::class, 'index']);
     Route::get('/loterias/{modalidade}/estatisticas', [EstatisticaController::class, 'show']);

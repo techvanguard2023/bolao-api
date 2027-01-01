@@ -28,6 +28,10 @@ class QuantidadeDeConsultasTest extends TestCase
     #[TestWith(['GET', '/api/boloes/{id}/pagamentos-pendentes'])]
     #[TestWith(['GET', '/api/boloes/{id}/jogos'])]
     #[TestWith(['GET', '/api/boloes/{id}/concursos'])]
+    #[TestWith(['GET', '/api/boloes/{id}/pdf/historico'])]
+    #[TestWith(['GET', '/api/boloes/{id}/pdf/jogos'])]
+    #[TestWith(['GET', '/api/boloes/{id}/pdf/pagamentos'])]
+    #[TestWith(['GET', '/api/boloes/{id}/pdf/participantes'])]
     #[TestWith(['POST', '/api/boloes/{id}/concurso/conferir'])]
     #[TestWith(['GET', '/api/loterias/megasena/estatisticas'])]
     public function test_consultas_nao_crescem_com_a_quantidade_de_registros(string $metodo, string $rota): void

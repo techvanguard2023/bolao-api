@@ -6,6 +6,7 @@ use App\Enums\Modalidade;
 use Database\Factories\BolaoFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -159,6 +160,21 @@ class Bolao extends Model
         foreach ($concursos as $concurso) {
             $this->resultados[$concurso] = $encontrados->get($concurso);
         }
+    }
+
+    /**
+     * Concursos encerrados, do mais novo ao mais antigo, com os jogos e resultados já carregados.
+     *
+     * @return Collection<int, ConcursoEncerrado>
+     */
+    public function historico(): Collection
+    {
+        $this->load('jogos');
+        $encerrados = $this->concursosEncerrados()->latest('id')->get();
+        $encerrados->each->setRelation('bolao', $this);
+        $this->carregarResultados($encerrados->pluck('concurso')->all());
+
+        return $encerrados;
     }
 
     /**

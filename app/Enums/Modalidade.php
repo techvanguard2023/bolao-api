@@ -17,6 +17,41 @@ enum Modalidade: string
     case MaisMilionaria = 'maismilionaria';
     case Federal = 'federal';
 
+    public function nome(): string
+    {
+        return match ($this) {
+            self::MegaSena => 'Mega-Sena',
+            self::Lotofacil => 'Lotofácil',
+            self::Quina => 'Quina',
+            self::Lotomania => 'Lotomania',
+            self::DuplaSena => 'Dupla-Sena',
+            self::Timemania => 'Timemania',
+            self::DiaDeSorte => 'Dia de Sorte',
+            self::SuperSete => 'Super Sete',
+            self::MaisMilionaria => '+Milionária',
+            self::Federal => 'Federal',
+        };
+    }
+
+    /**
+     * Cor da loteria nos PDFs, a mesma que o site usa.
+     */
+    public function cor(): string
+    {
+        return match ($this) {
+            self::MegaSena => '#066a42',
+            self::Lotofacil => '#781771',
+            self::Quina => '#2c2a8d',
+            self::Lotomania => '#9d3b06',
+            self::DuplaSena => '#98162e',
+            self::Timemania => '#0b5e66',
+            self::DiaDeSorte => '#754a0a',
+            self::SuperSete => '#495f11',
+            self::MaisMilionaria => '#1f3a6f',
+            self::Federal => '#0b5789',
+        };
+    }
+
     /**
      * Limites do volante, ou null quando a aposta não é um conjunto simples de dezenas.
      *

@@ -22,12 +22,7 @@ class ConcursoController extends Controller
 {
     public function index(Bolao $bolao): AnonymousResourceCollection
     {
-        $bolao->load('jogos');
-        $encerrados = $bolao->concursosEncerrados()->latest('id')->get();
-        $encerrados->each->setRelation('bolao', $bolao);
-        $bolao->carregarResultados($encerrados->pluck('concurso')->all());
-
-        return ConcursoEncerradoResource::collection($encerrados);
+        return ConcursoEncerradoResource::collection($bolao->historico());
     }
 
     /**
