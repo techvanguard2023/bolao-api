@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Modalidade;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DefinirConcursoRequest;
 use App\Http\Requests\EncerrarConcursoRequest;
+use App\Http\Requests\InformarResultadoRequest;
 use App\Http\Resources\ConcursoEncerradoResource;
 use App\Models\Bolao;
 use App\Models\Jogo;
@@ -13,6 +15,7 @@ use App\Models\ResultadoLoteria;
 use App\Services\DivisaoDeCotas;
 use App\Services\LoteriaCaixa;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 class ConcursoController extends Controller
@@ -62,6 +65,39 @@ class ConcursoController extends Controller
         }
 
         return ['concurso_atual' => $bolao->concurso_atual, 'sorteado' => $sorteado];
+    }
+
+    /**
+     * Guarda o resultado digitado pelo organizador, que vale para este bolão até a Caixa publicar o oficial.
+     */
+    public function informarResultado(InformarResultadoRequest $request, Bolao $bolao): Response
+    {
+        $concurso = $bolao->concurso_atual;
+        abort_if($concurso === null || $concurso !== $request->integer('concurso'), 409, 'O concurso deste bolão mudou. Recarregue a página e tente de novo.');
+        abort_if(ResultadoLoteria::where('modalidade', $bolao->modalidade)->where('concurso', $concurso)->exists(), 409, 'O resultado oficial deste concurso já saiu. Recarregue a página para ver.');
+
+        $segundoSorteio = $request->validated('dezenas_segundo_sorteio');
+        $bolao->resultadosManuais()->updateOrCreate(['concurso' => $concurso], [
+            'dezenas' => $this->separarDezenas($bolao, $request->validated('dezenas')),
+            'dezenas_segundo_sorteio' => $segundoSorteio === null ? null : $this->separarDezenas($bolao, $segundoSorteio),
+        ]);
+
+        return response()->noContent();
+    }
+
+    public function apagarResultado(Bolao $bolao): Response
+    {
+        $bolao->resultadosManuais()->where('concurso', $bolao->concurso_atual)->delete();
+
+        return response()->noContent();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function separarDezenas(Bolao $bolao, string $numeros): array
+    {
+        return Modalidade::separarNumeros($bolao->modalidade->formatarNumeros($numeros));
     }
 
     /**

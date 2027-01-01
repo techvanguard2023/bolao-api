@@ -114,7 +114,7 @@ class ApostaTest extends TestCase
         Jogo::factory(3)->for($bolao)->create();
         Sanctum::actingAs($bolao->user);
 
-        $this->expectsDatabaseQueryCount(3);
+        $this->expectsDatabaseQueryCount(4);
 
         $this->getJson("/api/boloes/{$bolao->id}/jogos")->assertOk()->assertJsonPath('2.valor', 6);
     }

@@ -114,6 +114,14 @@ class Bolao extends Model
         return $this->hasMany(PagamentoPendente::class);
     }
 
+    /**
+     * @return HasMany<ResultadoManual, $this>
+     */
+    public function resultadosManuais(): HasMany
+    {
+        return $this->hasMany(ResultadoManual::class);
+    }
+
     public function resultadoDoConcurso(?int $concurso): ?ResultadoLoteria
     {
         if ($concurso === null) {
@@ -128,13 +136,25 @@ class Bolao extends Model
     }
 
     /**
-     * Busca de uma vez os resultados que serão pedidos em resultadoDoConcurso().
+     * Busca de uma vez os resultados que serão pedidos em resultadoDoConcurso(). Onde falta o oficial, usa o
+     * que o organizador informou, como um ResultadoLoteria que não existe no banco.
      *
      * @param  list<int>  $concursos
      */
     public function carregarResultados(array $concursos): void
     {
         $encontrados = ResultadoLoteria::where('modalidade', $this->modalidade)->whereIn('concurso', $concursos)->get()->keyBy('concurso');
+        $faltam = array_values(array_diff($concursos, $encontrados->keys()->all()));
+
+        if ($faltam !== []) {
+            foreach ($this->resultadosManuais()->whereIn('concurso', $faltam)->get() as $manual) {
+                $encontrados->put($manual->concurso, new ResultadoLoteria([
+                    'modalidade' => $this->modalidade,
+                    'acumulado' => false,
+                    ...$manual->only(['concurso', 'dezenas', 'dezenas_segundo_sorteio']),
+                ]));
+            }
+        }
 
         foreach ($concursos as $concurso) {
             $this->resultados[$concurso] = $encontrados->get($concurso);

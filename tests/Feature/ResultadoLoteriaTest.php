@@ -58,6 +58,7 @@ class ResultadoLoteriaTest extends TestCase
             $this->postJson('/api/loterias/duplasena/resultado/atualizar')->assertOk()->assertExactJson([
                 'modalidade' => 'duplasena',
                 'concurso' => 3048,
+                'manual' => false,
                 'data_apuracao' => '2026-12-23T12:00:00-03:00',
                 'dezenas' => ['13', '32', '35', '36', '38', '48'],
                 'dezenas_segundo_sorteio' => ['18', '21', '25', '28', '39', '44'],
@@ -114,6 +115,7 @@ class ResultadoLoteriaTest extends TestCase
         $this->postJson('/api/loterias/duplasena/resultado/atualizar')->assertOk()->assertExactJson([
             'modalidade' => 'duplasena',
             'concurso' => 3050,
+            'manual' => false,
             'data_apuracao' => '2026-12-30T12:00:00-03:00',
             'dezenas' => ['12', '23', '27', '34', '47', '48'],
             'dezenas_segundo_sorteio' => ['04', '05', '15', '33', '38', '49'],

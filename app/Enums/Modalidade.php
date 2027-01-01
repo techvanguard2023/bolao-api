@@ -100,6 +100,21 @@ enum Modalidade: string
     }
 
     /**
+     * Quantas dezenas saem em cada sorteio, ou null quando a aposta não é um conjunto simples de dezenas.
+     */
+    public function quantidadeSorteada(): ?int
+    {
+        return match ($this) {
+            self::Quina => 5,
+            self::MegaSena, self::DuplaSena => 6,
+            self::Timemania, self::DiaDeSorte => 7,
+            self::Lotofacil => 15,
+            self::Lotomania => 20,
+            self::SuperSete, self::MaisMilionaria, self::Federal => null,
+        };
+    }
+
+    /**
      * Quantidades de acertos que dão prêmio.
      *
      * @return list<int>

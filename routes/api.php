@@ -63,6 +63,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::get('/boloes/{bolao}/concursos', [ConcursoController::class, 'index']);
     Route::put('/boloes/{bolao}/concurso', [ConcursoController::class, 'definir']);
     Route::post('/boloes/{bolao}/concurso/conferir', [ConcursoController::class, 'conferir'])->middleware('throttle:20,1');
+    Route::put('/boloes/{bolao}/concurso/resultado', [ConcursoController::class, 'informarResultado']);
+    Route::delete('/boloes/{bolao}/concurso/resultado', [ConcursoController::class, 'apagarResultado']);
     Route::post('/boloes/{bolao}/concurso/encerrar', [ConcursoController::class, 'encerrar']);
 
     Route::get('/loterias/{modalidade}/apostas', [ApostaController::class, 'index']);

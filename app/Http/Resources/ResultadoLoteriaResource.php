@@ -22,6 +22,7 @@ class ResultadoLoteriaResource extends JsonResource
         return [
             'modalidade' => $this->modalidade,
             'concurso' => $this->concurso,
+            'manual' => ! $this->resource->exists,
             'data_apuracao' => $this->meioDiaEmBrasilia($this->data_apuracao),
             'dezenas' => $this->dezenas,
             'dezenas_segundo_sorteio' => $this->dezenas_segundo_sorteio,
