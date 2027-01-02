@@ -3,7 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\Modalidade;
-use App\Rules\DezenasSorteadas;
+use App\Rules\DezenasDoVolante;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -18,11 +18,13 @@ class InformarResultadoRequest extends FormRequest
     {
         $modalidade = $this->route('bolao')->modalidade;
 
+        $dezenas = new DezenasDoVolante($modalidade, $modalidade->quantidadeSorteada(), 'O resultado');
+
         return [
             'concurso' => ['required', 'integer'],
-            'dezenas' => ['required', 'string', new DezenasSorteadas($modalidade)],
+            'dezenas' => ['required', 'string', $dezenas],
             'dezenas_segundo_sorteio' => $modalidade === Modalidade::DuplaSena
-                ? ['required', 'string', new DezenasSorteadas($modalidade)]
+                ? ['required', 'string', $dezenas]
                 : ['prohibited'],
         ];
     }

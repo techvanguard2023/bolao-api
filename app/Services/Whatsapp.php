@@ -124,6 +124,20 @@ class Whatsapp
     }
 
     /**
+     * @throws WhatsappIndisponivelException
+     */
+    public function enviarTexto(string $sessao, string $conversa, string $texto): void
+    {
+        $resposta = $this->enviar('post', 'sendText', ['session' => $sessao, 'chatId' => $conversa, 'text' => $texto]);
+
+        if ($resposta->notFound() || $resposta->unprocessableEntity()) {
+            throw WhatsappIndisponivelException::desconectado();
+        }
+
+        $this->exigirSucesso($resposta);
+    }
+
+    /**
      * Identifica o mesmo número com ou sem o 55 e com ou sem o nono dígito, que o WhatsApp às vezes omite.
      */
     public static function chaveDoTelefone(string $telefone): string

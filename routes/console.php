@@ -9,3 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('loterias:importar --ultimos=30')->dailyAt('06:00')->timezone('America/Sao_Paulo')->withoutOverlapping();
+
+Schedule::command('votacoes:lembrar')->everyFiveMinutes()->withoutOverlapping();

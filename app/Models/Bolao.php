@@ -123,6 +123,19 @@ class Bolao extends Model
         return $this->hasMany(ResultadoManual::class);
     }
 
+    /**
+     * @return HasMany<Votacao, $this>
+     */
+    public function votacoes(): HasMany
+    {
+        return $this->hasMany(Votacao::class)->chaperone();
+    }
+
+    public function votacaoAtual(): ?Votacao
+    {
+        return $this->votacoes()->firstWhere('concurso', $this->concurso_atual);
+    }
+
     public function resultadoDoConcurso(?int $concurso): ?ResultadoLoteria
     {
         if ($concurso === null) {
@@ -178,13 +191,14 @@ class Bolao extends Model
     }
 
     /**
-     * Corrige o número do concurso em andamento, levando junto os jogos e pagamentos dele.
+     * Corrige o número do concurso em andamento, levando junto os jogos, os pagamentos e a votação dele.
      */
     public function definirConcurso(?int $concurso): void
     {
         DB::transaction(function () use ($concurso): void {
             $this->cotasDoConcursoAtual()->update(['concurso' => $concurso]);
             $this->jogosDoConcursoAtual()->update(['concurso' => $concurso]);
+            $this->votacoes()->where('concurso', $this->concurso_atual)->update(['concurso' => $concurso]);
             $this->update(['concurso_atual' => $concurso]);
         });
     }

@@ -18,6 +18,11 @@ class WhatsappIndisponivelException extends Exception
         return new self('Conecte o seu WhatsApp para ver os grupos.', 409);
     }
 
+    public static function desconectado(): self
+    {
+        return new self('O seu WhatsApp não está conectado. Conecte na página WhatsApp.', 409);
+    }
+
     /**
      * Render the exception as an HTTP response.
      */

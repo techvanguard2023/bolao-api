@@ -43,6 +43,7 @@ class BolaoController extends Controller
         $bolao->update($request->validated());
 
         if ($bolao->wasChanged('modalidade')) {
+            $bolao->votacoes()->delete();
             $bolao->definirConcurso($loteriaCaixa->proximoConcurso($bolao->modalidade));
         }
 

@@ -45,6 +45,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Route::bind('bolao', fn (string $id): Bolao => request()->user()->boloes()->findOrFail($id));
         Route::bind('participante', fn (string $id): Participante => Participante::whereRelation('bolao', 'user_id', request()->user()->id)->findOrFail($id));
+        Route::bind('acesso', fn (string $token): Participante => Participante::where('ativo', true)->where('token_acesso', $token)->firstOrFail());
         Route::bind('cota', fn (string $id): Cota => Cota::whereRelation('bolao', 'user_id', request()->user()->id)->findOrFail($id));
         Route::bind('pagamento_pendente', fn (string $id): PagamentoPendente => PagamentoPendente::whereRelation('bolao', 'user_id', request()->user()->id)->findOrFail($id));
         Route::bind('jogo', fn (string $id): Jogo => Jogo::whereRelation('bolao', 'user_id', request()->user()->id)->findOrFail($id));
@@ -59,6 +60,8 @@ class AppServiceProvider extends ServiceProvider
             ->by(Str::lower((string) $request->string('email')).'|'.$request->ip()));
 
         RateLimiter::for('whatsapp', fn (Request $request): Limit => Limit::perMinute(90)->by($request->user()->id));
+
+        RateLimiter::for('acesso', fn (Request $request): Limit => Limit::perMinute(60)->by('acesso|'.$request->path()));
 
         RateLimiter::for('register', fn (Request $request): Limit => Limit::perMinute(30)->by($request->ip()));
     }

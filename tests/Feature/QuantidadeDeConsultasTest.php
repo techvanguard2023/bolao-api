@@ -27,6 +27,7 @@ class QuantidadeDeConsultasTest extends TestCase
     #[TestWith(['GET', '/api/boloes/{id}/cotas'])]
     #[TestWith(['GET', '/api/boloes/{id}/pagamentos-pendentes'])]
     #[TestWith(['GET', '/api/boloes/{id}/jogos'])]
+    #[TestWith(['GET', '/api/boloes/{id}/votacao'])]
     #[TestWith(['GET', '/api/boloes/{id}/concursos'])]
     #[TestWith(['GET', '/api/boloes/{id}/pdf/historico'])]
     #[TestWith(['GET', '/api/boloes/{id}/pdf/jogos'])]
